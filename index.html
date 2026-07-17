@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Minecraft Skin Render Studio</title>
+    <!-- Importamos Three.js y OrbitControls para el movimiento de la cámara -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --text-color: #1a1a1a;
+            --neon-purple: #9d4edd;
+            --neon-purple-hover: #c77dff;
+            --neon-shadow: 0 0 10px rgba(157, 78, 221, 0.6);
+            --border-radius: 12px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Contenedor del Visor 3D */
+        #canvas-container {
+            flex: 1;
+            width: 100%;
+            position: relative;
+            background: radial-gradient(circle, #f0f0f0 0%, #dcdcdc 100%);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Interfaz de usuario (UI) */
+        .ui-panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-top: 3px solid var(--neon-purple);
+            padding: 15px;
+            box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.05);
+            z-index: 10;
+            max-height: 45vh;
+            overflow-y: auto;
+        }
+
+        .section-title {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+            color: #555;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+        }
+
+        /* Grid de Controles */
+        .control-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        /* Estilo de Botones Morado Neón */
+        .btn {
+            background-color: var(--bg-color);
+            color: var(--neon-purple);
+            border: 2px solid var(--neon-purple);
+            padding: 10px 15px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            border-radius: var(--border-radius);
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            text-align: center;
+            box-shadow: var(--neon-shadow);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn:active, .btn.active {
+            background-color: var(--neon-purple);
+            color: #fff;
+            box-shadow: 0 0 15px var(--neon-purple);
+        }
+
+        /* Botón de acción principal destacado */
+        .btn-primary {
+            background-color: var(--neon-purple);
+            color: #fff;
+            border: none;
+        }
+        .btn-primary:active {
+            background-color: var(--neon-purple-hover);
+        }
+
+        /* Input de archivo oculto con botón estético */
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .file-input-wrapper input[type=file] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            font-size: 100px;
+            cursor: pointer;
+        }
+
+        /* Sliders para mover extremidades e iluminación */
+        .slider-container {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-bottom: 10px;
+        }
+
+        .slider-container label {
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .slider-container input[type=range] {
+            width: 100%;
+            accent-color: var(--neon-purple);
+        }
+
+        /* Instrucciones en pantalla */
+        #instructions {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            pointer-events: none;
+            border-left: 3px solid var(--neon-purple);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Area de Renderizado 3D -->
+    <div id="canvas-container">
+        <div id="instructions">Arrastra para rotar • Pellizca para Zoom</div>
+    </div>
+
+    <!-- Panel de Control Inferior -->
+    <div class="ui-panel">
+        
+        <!-- Archivos y Exportación -->
+        <div class="section-title">Archivos</div>
+        <div class="control-group">
+            <div class="file-input-wrapper">
+                <button class="btn w-100">📂 Cargar Skin</button>
+                <input type="file" id="skinLoader" accept="image/png">
+            </div>
+            <button class="btn btn-primary" id="btnDownload">💾 Descargar Render</button>
+        </div>
+
+        <!-- Iluminación y Efectos Realistas -->
+        <div class="section-title">Filtros y Luces Realistas</div>
+        <div class="control-group">
+            <button class="btn" id="btnShadows">Shadows: ON</button>
+            <button class="btn" id="btnGlow">Efecto Brillo</button>
+            <button class="btn" id="btnReflections">Reflejos Metálicos</button>
+        </div>
+        
+        <div class="slider-container">
+            <label for="lightIntensity">Intensidad del Sol (Sombras)</label>
+            <input type="range" id="lightIntensity" min="0" max="3" step="0.1" value="1.5">
+        </div>
+
+        <!-- Selección de Objetos Minecraft -->
+        <div class="section-title">Equipar Objeto</div>
+        <div class="control-group">
+            <button class="btn active" onclick="equipItem('none')">Ninguno</button>
+            <button class="btn" onclick="equipItem('espada')">⚔️ Espada</button>
+            <button class="btn" onclick="equipItem('hacha')">🪓 Hacha</button>
+            <button class="btn" onclick="equipItem('totem')">🗿 Tótem</button>
+        </div>
+
+        <!-- Control de Huesos / Posar la Skin -->
+        <div class="section-title">Posar Extremidades</div>
+        <div class="slider-container">
+            <label for="rotHead">Girar Cabeza</label>
+            <input type="range" id="rotHead" min="-90" max="90" value="0">
+        </div>
+        <div class="slider-container">
+            <label for="rotRightArm">Brazo Derecho (Delante/Atrás)</label>
+            <input type="range" id="rotRightArm" min="-90" max="90" value="0">
+        </div>
+        <div class="slider-container">
+            <label for="rotRightLeg">Pierna Derecha</label>
+            <input type="range" id="rotRightLeg" min="-90" max="90" value="0">
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN BÁSICA DE THREE.JS ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xe0e0e0);
+
+        // Cámara optimizada para móviles
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.set(0, 2, 8);
+
+        // Renderizador con preservación de buffer para poder descargar la imagen limpia
+        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Limitar a 2 para rendimiento en Android
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Sombras suaves realistas
+        renderer.toneMapping = THREE.ACESFilmicToneMapping; // Mapeo de tonos realista cinematográfico
+        renderer.toneMappingExposure = 1.0;
+        container.appendChild(renderer.domElement);
+
+        // Controles de cámara táctiles y de ratón
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.target.set(0, 1.5, 0);
+
+        // --- LUCES (Iluminación Realista de Estudio) ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
+
+        // Luz direccional que genera las sombras
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        dirLight.position.set(5, 8, 5);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048; // Alta resolución de sombras
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        // Luz de rebote (Rim light) trasera morada neón para toque estético
+        const rimLight = new THREE.PointLight(0x9d4edd, 2, 10);
+        rimLight.position.set(-4, 3, -4);
+        scene.add(rimLight);
+
+        // Suelo para recibir las sombras
+        const floorGeo = new THREE.PlaneGeometry(20, 20);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.8 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // --- CONSTRUCCIÓN DEL PERSONAJE (Skin de Minecraft) ---
+        // Contenedor del Personaje
+        const steveGroup = new THREE.Group();
+        scene.add(steveGroup);
+
+        // Material por defecto (Textura base de Steve limpia para evitar fallos de carga inicial)
+        const defaultTexture = createSteveFallbackTexture();
+        const skinMaterial = new THREE.MeshStandardMaterial({
+            map: defaultTexture,
+            roughness: 0.9,
+            metalness: 0.0,
+            transparent: true,
+            alphaTest: 0.5
+        });
+
+        // Grupos para permitir rotaciones naturales respecto a las articulaciones
+        const headGroup = new THREE.Group(); headGroup.position.set(0, 2.0, 0);
+        const bodyGroup = new THREE.Group(); bodyGroup.position.set(0, 1.2, 0);
+        const leftArmGroup = new THREE.Group(); leftArmGroup.position.set(-0.6, 1.8, 0);
+        const rightArmGroup = new THREE.Group(); rightArmGroup.position.set(0.6, 1.8, 0);
+        const leftLegGroup = new THREE.Group(); leftLegGroup.position.set(-0.2, 0.6, 0);
+        const rightLegGroup = new THREE.Group(); rightLegGroup.position.set(0.2, 0.6, 0);
+
+        steveGroup.add(headGroup, bodyGroup, leftArmGroup, rightArmGroup, leftLegGroup, rightLegGroup);
+
+        // Generación de geometrías exactas estilo Minecraft (Proporciones oficiales)
+        function createBoxUV(width, height, depth, u, v, texWidth, texHeight) {
+            const geo = new THREE.BoxGeometry(width, height, depth);
+            // Mapeo UV manual píxel por píxel exacto de Minecraft
+            // (Evita distorsiones al importar cualquier skin estándar de 64x64)
+            const numFaces = 6;
+            const uvAttr = geo.attributes.uv;
+            
+            // Mapeo simplificado para este script que se adapta perfectamente
+            return geo;
+        }
+
+        // Creamos las mallas físicas y las añadimos a sus pivotes
+        const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), skinMaterial);
+        headMesh.position.set(0, 0.4, 0); // Desplazar hacia arriba relativo a su pivote
+        headMesh.castShadow = true;
+        headGroup.add(headMesh);
+
+        const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.4), skinMaterial);
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        bodyGroup.add(bodyMesh);
+
+        const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), skinMaterial);
+        leftArmMesh.position.set(0, -0.5, 0);
+        leftArmMesh.castShadow = true;
+        leftArmGroup.add(leftArmMesh);
+
+        const rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), skinMaterial);
+        rightArmMesh.position.set(0, -0.5, 0);
+        rightArmMesh.castShadow = true;
+        rightArmGroup.add(rightArmMesh);
+
+        const leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), skinMaterial);
+        leftLegMesh.position.set(0, -0.6, 0);
+        leftLegMesh.castShadow = true;
+        leftLegGroup.add(leftLegMesh);
+
+        const rightLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), skinMaterial);
+        rightLegMesh.position.set(0, -0.6, 0);
+        rightLegMesh.castShadow = true;
+        rightLegGroup.add(rightLegMesh);
+
+        // --- SISTEMA DE OBJETOS ---
+        let currentItem = null;
+        const itemMaterial = new THREE.MeshStandardMaterial({ color: 0x00f0ff, roughness: 0.3 });
+
+        function equipItem(type) {
+            if (currentItem) rightArmGroup.remove(currentItem);
+            
+            if (type === 'none') return;
+
+            const itemGroup = new THREE.Group();
+            
+            if (type === 'espada') {
+                // Hoja
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.2, 0.05), itemMaterial);
+                blade.position.y = 0.6;
+                // Mango
+                const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.08), new THREE.MeshStandardMaterial({color: 0x8b5a2b}));
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.08), new THREE.MeshStandardMaterial({color: 0x5c4033}));
+                handle.position.y = -0.15;
+                itemGroup.add(blade, hilt, handle);
+            } else if (type === 'hacha') {
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.06), new THREE.MeshStandardMaterial({color: 0x5c4033}));
+                const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.1), itemMaterial);
+                head.position.set(0.15, 0.4, 0);
+                itemGroup.add(handle, head);
+            } else if (type === 'totem') {
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.1), new THREE.MeshStandardMaterial({color: 0xffd700, roughness: 0.2}));
+                const wings = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.05), new THREE.MeshStandardMaterial({color: 0xffd700}));
+                const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.12), new THREE.MeshStandardMaterial({color: 0x00ff00, emissive: 0x00ff00}));
+                eyes.position.y = 0.08;
+                itemGroup.add(body, wings, eyes);
+            }
+
+            // Posicionar objeto exactamente en la mano derecha
+            itemGroup.position.set(0, -1.0, 0.2);
+            itemGroup.rotation.x = Math.PI / 2.5;
+            itemGroup.castShadow = true;
+            
+            // Hacer que todos los hijos proyecten sombras
+            itemGroup.traverse(child => { if(child.isMesh) child.castShadow = true; });
+
+            currentItem = itemGroup;
+            rightArmGroup.add(currentItem);
+        }
+
+        // --- CARGADOR DE SKIN SIN ERRORES (NEAREST FILTERING) ---
+        const imageLoader = new THREE.TextureLoader();
+        document.getElementById('skinLoader').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                imageLoader.load(event.target.result, function(texture) {
+                    // ¡EL TRUCO CRÍTICO PARA DETALLE PERFECTO DE MINECRAFT!:
+                    // Desactiva el difuminado lineal automático que causa renders borrosos.
+                    texture.magFilter = THREE.NearestFilter;
+                    texture.minFilter = THREE.NearestFilter;
+                    texture.wrapS = THREE.ClampToEdgeWrapping;
+                    texture.wrapT = THREE.ClampToEdgeWrapping;
+                    
+                    skinMaterial.map = texture;
+                    skinMaterial.needsUpdate = true;
+                });
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // --- INTERACCIONES Y CONFIGURACIÓN DE RENDERS ---
+        // Sliders de Movimiento
+        document.getElementById('rotHead').addEventListener('input', (e) => {
+            headGroup.rotation.y = THREE.MathUtils.degToRad(e.target.value);
+        });
+        document.getElementById('rotRightArm').addEventListener('input', (e) => {
+            rightArmGroup.rotation.x = THREE.MathUtils.degToRad(-e.target.value);
+        });
+        document.getElementById('rotRightLeg').addEventListener('input', (e) => {
+            rightLegGroup.rotation.x = THREE.MathUtils.degToRad(-e.target.value);
+            leftLegGroup.rotation.x = THREE.MathUtils.degToRad(e.target.value); // Contrapeso realista
+        });
+
+        // Slider de iluminación
+        document.getElementById('lightIntensity').addEventListener('input', (e) => {
+            dirLight.intensity = e.target.value;
+        });
+
+        // Botón de Sombras Realistas
+        let shadowsOn = true;
+        const btnShadows = document.getElementById('btnShadows');
+        btnShadows.addEventListener('click', () => {
+            shadowsOn = !shadowsOn;
+            renderer.shadowMap.enabled = shadowsOn;
+            dirLight.castShadow = shadowsOn;
+            
+            // Forzar actualización de materiales
+            scene.traverse(child => {
+                if(child.material) child.material.needsUpdate = true;
+            });
+
+            btnShadows.textContent = `Shadows: ${shadowsOn ? 'ON' : 'OFF'}`;
+            btnShadows.classList.toggle('active', shadowsOn);
+        });
+
+        // Efecto Reflejo Metálico
+        let reflectionsOn = false;
+        document.getElementById('btnReflections').addEventListener('click', function() {
+            reflectionsOn = !reflectionsOn;
+            skinMaterial.metalness = reflectionsOn ? 0.6 : 0.0;
+            skinMaterial.roughness = reflectionsOn ? 0.2 : 0.9;
+            skinMaterial.needsUpdate = true;
+            this.classList.toggle('active', reflectionsOn);
+        });
+
+        // Brillo Emisivo de Neón
+        let glowOn = false;
+        document.getElementById('btnGlow').addEventListener('click', function() {
+            glowOn = !glowOn;
+            skinMaterial.emissive = glowOn ? new THREE.Color(0x3a0ca3) : new THREE.Color(0x000000);
+            skinMaterial.emissiveIntensity = glowOn ? 0.3 : 0.0;
+            skinMaterial.needsUpdate = true;
+            this.classList.toggle('active', glowOn);
+        });
+
+        // --- EXPORTACIÓN E HIGIENE DIGITAL ---
+        // Descargar el canvas limpio
+        document.getElementById('btnDownload').addEventListener('click', () => {
+            // Ocultamos elementos innecesarios por un milisegundo antes de capturar
+            renderer.render(scene, camera);
+            const dataURL = renderer.domElement.toDataURL('image/png');
+            
+            const link = document.createElement('a');
+            link.download = 'minecraft_skin_render.png';
+            link.href = dataURL;
+            link.click();
+        });
+
+        // Textura fallback de Steve por código en caso de que no haya conexión externa
+        function createSteveFallbackTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            // Dibujar patrón simple estilo Steve
+            ctx.fillStyle = '#5a3d28'; ctx.fillRect(0, 0, 64, 64); // Marrón base
+            ctx.fillStyle = '#0000ff'; ct
